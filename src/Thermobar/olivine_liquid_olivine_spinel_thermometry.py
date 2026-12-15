@@ -314,6 +314,9 @@ T=None, equationT=None, P=None,  Fe3Fet_Liq=None, iterations=30):
     iterations: int
         number of times to iterate temperature and H2O. Default 30.
 
+    P (Int, float)
+        Pressure in bars
+
     Returns
     -------
     pandas.DataFrame
@@ -323,6 +326,9 @@ T=None, equationT=None, P=None,  Fe3Fet_Liq=None, iterations=30):
 
     ol_comps_c=ol_comps.copy()
     liq_comps_c=liq_comps.copy()
+
+    if Fe3Fet_Liq is not None:
+        liq_comps_c['Fe3Fet_Liq'] = Fe3Fet_Liq
 
     #Check valid equation for T
     try:
@@ -338,8 +344,8 @@ T=None, equationT=None, P=None,  Fe3Fet_Liq=None, iterations=30):
 
     if "Sample_ID_Ol" not in ol_comps:
         ol_comps_c['Sample_ID_Ol'] = ol_comps.index.astype('float64')
-    if "Sample_ID_liq" not in liq_comps:
-        liq_comps_c['Sample_ID_liq'] = liq_comps.index.astype('float64')
+    if "Sample_ID_Liq" not in liq_comps:
+        liq_comps_c['Sample_ID_Liq'] = liq_comps.index.astype('float64')
 
 
     # This calculates components proir to duplication (more computationally efficient)
@@ -390,8 +396,7 @@ T=None, equationT=None, P=None,  Fe3Fet_Liq=None, iterations=30):
 
 
     CalcH2O=calculate_ol_liq_hygr(meltmatch=Combo_Ol_liqs_1,
-    equationH=equationH, equationT=equationT, T=T, P=P, eq_tests=eq_tests,
-    Fe3Fet_Liq=Fe3Fet_Liq)
+    equationH=equationH, equationT=equationT, T=T, P=P, eq_tests=eq_tests)
 
 
     return CalcH2O
@@ -503,9 +508,9 @@ def T_Pu2017_Mg(P=None, *, MgO_Ol_mol_frac, FeOt_Liq_mol_frac, MnO_Liq_mol_frac,
     MgO_Ol_mol_frac = np.asarray(MgO_Ol_mol_frac, dtype=float)
     MgO_Liq_mol_frac = np.asarray(MgO_Liq_mol_frac, dtype=float)
 
-    hasNi=(NiO_Liq_mol_frac>0)
 
-    D_Mg_Mol = np.divide(MgO_Ol_mol_frac, MgO_Liq_mol_frac, out=np.full_like(MgO_Ol_mol_frac, np.nan), where=hasNi)
+
+    D_Mg_Mol = MgO_Ol_mol_frac/ MgO_Liq_mol_frac
     XNm = FeOt_Liq_mol_frac + MnO_Liq_mol_frac + \
         MgO_Liq_mol_frac + CaO_Liq_mol_frac + NiO_Liq_mol_frac
     NFX = 3.5 * np.log(1 - Al2O3_Liq_mol_frac) + 7 * \
@@ -612,12 +617,12 @@ equationT=None, P=None, H2O_Liq=None, Fe3Fet_Liq=None, iterations=30):
         T_Sisson1992 (P-dependent, H2O_independent)
         T_Pu2017 (P-independent, H2O_independent)
         T_Pu2021 (P-dependent, H2O_independent)
+        T_Pu2017_Mg (P-independent, H2O_independent)
 
-    P: float, int, pandas.Series, str  ("Solve")
+    P: float, int
         Pressure in kbar
         Only needed for P-sensitive thermometers.
-        If enter P="Solve", returns a partial function
-        Else, enter an integer, float, or panda series
+        If you want to be able to enter a pandas series of different pressures, let me know, I can append pressure to the olivine compositions.
 
     H2O_Liq: optional.
         If None, uses H2O_Liq column from input.
@@ -656,14 +661,20 @@ equationT=None, P=None, H2O_Liq=None, Fe3Fet_Liq=None, iterations=30):
     ol_comps_c['ID_Ol'] = ol_comps_c.index
     liq_comps_c['ID_liq'] = liq_comps_c.index.astype('float64')
 
+    # Add water and fo2
+    if H2O_Liq is not None:
+        liq_comps_c['H2O_Liq'] = H2O_Liq
+    if Fe3Fet_Liq is not None:
+        liq_comps_c['Fe3Fet_Liq'] = Fe3Fet_Liq
+
     if "Sample_ID_Ol" not in ol_comps.columns:
         ol_comps_c['Sample_ID_Ol'] = ol_comps.index.astype('float64')
 
-    if 'Sample_ID_liq' not in liq_comps.columns:
-        liq_comps_c['Sample_ID_liq'] = liq_comps.index.astype('float64')
+    if 'Sample_ID_Liq' not in liq_comps.columns:
+        liq_comps_c['Sample_ID_Liq'] = liq_comps.index.astype('float64')
 
     # Uses mole fractions, not cation fractions
-    if equationT == "T_Pu2017" or equationT == "T_Pu2021":
+    if equationT in ("T_Pu2017", "T_Pu2021", "T_Pu2017_Mg"):
         # For liquid
         anhyd_mol_frac_Ni = calculate_anhydrous_mol_fractions_liquid_Ni(
                 liq_comps=liq_comps_c)
@@ -704,8 +715,7 @@ equationT=None, P=None, H2O_Liq=None, Fe3Fet_Liq=None, iterations=30):
     print("Considering N=" + str(LenOl) + " Ol & N=" + str(LenLiqs) +" Liqs, which is a total of N="+ str(LenCombo) +
           " Liq-Ol pairs, be patient if this is >>1 million!")
 
-    CalcT=calculate_ol_liq_temp(equationT=equationT, meltmatch=Combo_Ol_liqs, Fe3Fet_Liq=Fe3Fet_Liq,
-    H2O_Liq=H2O_Liq, eq_tests=eq_tests, P=P)
+    CalcT=calculate_ol_liq_temp(equationT=equationT, meltmatch=Combo_Ol_liqs, eq_tests=eq_tests, P=P)
 
 
 
@@ -745,6 +755,7 @@ def calculate_ol_liq_temp(*, equationT, liq_comps=None, ol_comps=None, meltmatch
         T_Sisson1992 (P-dependent, H2O_independent)
         T_Pu2017 (P-independent, H2O_independent) Eq 1
         T_Pu2021 (P-dependent, H2O_independent) - only applies P corr for 10-30 GPa
+        T_Pu2017_Mg (P-independent, H2O_independent)
 
     P: float, int, pandas.Series, str  ("Solve")
         Pressure in kbar
